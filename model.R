@@ -882,7 +882,7 @@ HRWR_sample_specific <- function(objs,
       "Finished hypergraph random walks for samples in",
       cancer_type,
       "with ",
-      length(rw_not_converged),
+      length(hrw_not_converged),
       "samples not successfully converged",
       "\n"
     )
