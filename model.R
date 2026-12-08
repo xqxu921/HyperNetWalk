@@ -901,6 +901,10 @@ HRWR_sample_specific <- function(objs,
       mut_genes_scores[[samples[i]]] <- mut_genes_scores_i
       mut_genes_ranks[[samples[i]]] <- names(mut_genes_scores_i)
       pb$tick()
+
+      if (!is.na(hrw_i$D_not_converged)) {
+        hrw_not_converged[samples[i]] <- hrw_i$D_not_converged
+      }
     }
   }
   
