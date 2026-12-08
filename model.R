@@ -257,6 +257,7 @@ RW_on_layered_net <- function(objs, ifparallel, num_cores, max_degs = 500, alpha
   deg_mat <- objs$deg_mat
   cor_mat <- WGCNA::cor(t(deg_mat))
   cor_mat <- abs(cor_mat)
+  cor_mat[!is.finite(cor_mat)] <- 0.1  # Undefined for constant expression genes
   cor_mat[cor_mat < 0.1] <- 0.1
   idx <- summary(comb_adj_mat)
   g1 <- nodes_ppi[idx$i]
@@ -420,9 +421,12 @@ RW_on_layered_net <- function(objs, ifparallel, num_cores, max_degs = 500, alpha
       nodes_grn_i <- names(d_out_grn)[which(d_out_grn <= 3)]
       target_i <- intersect(nodes_grn_i, target)
       z_normal <- deg_mat[intersect(rownames(deg_mat), target_i), sample_i]
+      # z_normal <- deg_mat[intersect(rownames(deg_mat), nodes_grn_i), sample_i]
       thre <- max(sort(abs(z_normal), decreasing = TRUE)[min(max_degs, length(z_normal))], 1)
       deg_i <- names(z_normal)[which(abs(z_normal) >= thre)]
-      deg_i <- intersect(target_i, deg_i)
+      # z_deg_i <- z_normal[deg_i]
+      # 随机选择max_degs个差异表达基因
+      # deg_i <- sample(target_i, min(max_degs, length(target_i)))
       if (length(deg_i) == 0) {
         P_i <- rep(1 / length(mut_genes_i), length(mut_genes_i))
         names(P_i) <- mut_genes_i
@@ -444,15 +448,15 @@ RW_on_layered_net <- function(objs, ifparallel, num_cores, max_degs = 500, alpha
       nodes_i <- c(nodes_ppi_i, TF_all_i, target_i)
       
       sub_GRN_adj <- GRN_adj_mat[c(substring(TF_all_i, 4), substring(target_i, 5)), c(substring(TF_all_i, 4), substring(target_i, 5))]
-      sub_PPI_adj <- comb_adj_mat[intersect(nodes_ppi_i, nodes_ppi), intersect(nodes_ppi_i, nodes_ppi)]
+      sub_ppi_adj <- comb_adj_mat[intersect(nodes_ppi_i, nodes_ppi), intersect(nodes_ppi_i, nodes_ppi)]
       P <- Matrix(
         0,
         nrow = length(nodes_i),
         ncol = length(nodes_i),
         dimnames = list(nodes_i, nodes_i)
       )
-      P[intersect(nodes_ppi_i, nodes_ppi), intersect(nodes_ppi_i, nodes_ppi)] <- sub_PPI_adj
-      sub_PPI_adj <- P[nodes_ppi_i, nodes_ppi_i]
+      P[intersect(nodes_ppi_i, nodes_ppi), intersect(nodes_ppi_i, nodes_ppi)] <- sub_ppi_adj
+      # sub_ppi_adj <- P[nodes_ppi_i, nodes_ppi_i]
       if (alpha * (1-alpha) == 0) {
         message("Warning: alpha must be between 0 and 1, exclusive. Setting alpha to 0.5.") 
         alpha <- 0.5
@@ -474,14 +478,44 @@ RW_on_layered_net <- function(objs, ifparallel, num_cores, max_degs = 500, alpha
       mut_idx <- match(mut_genes_i, rownames(P))
       P[cbind(mut_idx, mut_idx)] <- 1
       P <- normalize_rows(t(P))
+      # P <- t(normalize_rows(P))
       
       zero_idx <- which(rowSums(P) == 0)
       P[cbind(zero_idx, zero_idx)] <- 1
+
+      # # 把 P 变成0-1矩阵
+      # P@x[P@x > 0] <- 1
+      # dg <- numeric(length(mut_genes_i))
+      # names(dg) <- mut_genes_i
+      # dg[mut_genes_i] <- colSums(P)[mut_genes_i]
+
+      # if (length(intersect(mut_genes_i,intersect(nodes_grn_i,TF))) > 0) {
+      #   mut_TF_i <- intersect(mut_genes_i, intersect(nodes_grn_i, TF))
+      #   dg[mut_TF_i] <- pmax(dg[mut_TF_i],colSums(P)[paste0("TF_",mut_TF_i)])
+      # }
+
+      # if (length(comb_TF_i) > 0) {
+      #   P_comb <- P[paste0("TF_", comb_TF_i), mut_genes_i, drop = FALSE]
+      #   if (sum(P_comb) > 0) {
+      #     comb_mut_i <- mut_genes_i[which(colSums(P_comb) > 0)]
+      #     for (cm in comb_mut_i) {
+      #       comb_TF_i_cm <- rownames(P_comb)[which(P_comb[, cm] > 0)]
+      #       dg[cm] <- pmax(dg[cm], colSums(P)[comb_TF_i_cm])
+      #     }
+      #   }
+      # }
+      
+      # return(list(P_i = dg / sum(dg), vt = NULL))
+
       v0 <- numeric(length(nodes_i))
       names(v0) <- nodes_i
       v0[deg_i] <- 1
-      # names(z_normal) <- paste0("TAR_",names(z_normal))
-      # v0[deg_i] <- abs(z_normal[deg_i])
+      # deg_i去掉TAR_前缀
+      # v0[deg_i] <- abs(z_normal[substring(deg_i, 5)])
+      # v0[deg_i] <- abs(z_deg_i)
+      # v0[intersect(paste0("TF_",names(z_normal)), TF_all_i)] <- abs(z_normal[intersect(names(z_normal), substring(TF_all_i, 4))])
+
+      
       v0 <- v0 / sum(v0)
       rw <- randomwalk_withrestart(P, mut_genes_i,theta = theta, v0 = v0)
       P_i <- rw$vt[intersect(mut_genes_i, nodes_i)]
